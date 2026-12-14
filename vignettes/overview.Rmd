@@ -84,6 +84,37 @@ You cannot update a missing sheet.
 write_ods(iris, "plant.ods", sheet = "iris", update = TRUE)
 ```
 
+## Reading a table with multi-row labels
+
+Aizuwakamatsu City's library statistics sheet has a title, grouped labels and
+notes outside the data rows. Use `range` and `col_names = FALSE` to select 28
+annual observations, then name the columns in sheet order. Download
+`source.ods` and `source.csv` from the [archived files and reconciliation notes](https://spreadsheettoapp.ai/case-studies/aizu-library-data).
+The ODS is attributed to Aizuwakamatsu City (City Statistics 09_11, CC BY 2.1
+Japan), and the CSV is distributed by DATA for CITIZEN with attribution.
+
+```{r aizu_library_range, eval = FALSE}
+fields <- c(
+  "total_enrollment", "total_lend_a_book", "library_enrollment",
+  "lend_a_book_of_library", "mobile_library_enrollment",
+  "lend_a_book_of_mobile_library"
+)
+ods <- read_ods(
+  "source.ods", sheet = "Sheet1", range = "A3:H30",
+  col_names = FALSE, as_tibble = FALSE
+)
+names(ods) <- c("fiscal_year", "era_year", fields)
+year <- as.integer(sub("年度$", "", ods$fiscal_year))
+csv <- read.csv("source.csv")
+stopifnot(!anyDuplicated(year), !anyDuplicated(csv$year), setequal(year, csv$year))
+delta <- as.matrix(csv[match(year, csv$year), fields]) - as.matrix(ods[fields])
+delta[year == 2020, c("library_enrollment", "lend_a_book_of_library")]
+```
+
+Match the two files by fiscal year and field name. The archived files match for
+166 of the 168 numeric values. In fiscal 2020, the CSV exceeds the ODS by 161
+main-library registrations and 19,996 main-library loans.
+
 ## Writing multiple sheets simultaneously
 
 It is much faster to write data frames into the same file by putting them in a (named) list.
