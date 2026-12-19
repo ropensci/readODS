@@ -347,22 +347,31 @@ readODS_progress <- function() {
                               formula_as_formula = formula_as_formula)
     pb$tick() # Step 4: Raw data read
 
-    if (((strings[1] == 0 || strings[2] == 0)) &&
-        isTRUE(getOption("readODS.v200", FALSE))) {
+    # The XML reader trims trailing blank cells and rows. Restore the
+    # requested rectangle before extracting headers. Rows beyond the data
+    # have no names, so do not add them when the first column names the rows.
+    cols <- strtoi(strings[1])
+    rows <- strtoi(strings[2])
+    width <- cols
+    height <- rows
+    if (!is.null(range) && !anyNA(limits)) {
+        width <- limits[["max_col"]] - limits[["min_col"]] + 1L
+        if (!row_names) {
+            height <- limits[["max_row"]] - limits[["min_row"]] + 1L
+        }
+    }
+    if (width == 0 || height == 0 ||
+        (width == 1 && row_names && isFALSE(getOption("readODS.v200", FALSE)))) {
         pb$terminate()
         return(.return_empty(as_tibble = as_tibble))
     }
-    if (((strings[1] == 0 || strings[2] == 0) || (strings[1] == 1 && row_names)) &&
-        isFALSE(getOption("readODS.v200", FALSE))) {
-        pb$terminate()
-        return(.return_empty(as_tibble = as_tibble))
+    cells <- matrix(strings[-(1:2)], nrow = rows, ncol = cols, byrow = TRUE)
+    if (width > cols || height > rows) {
+        padded <- matrix("", nrow = height, ncol = width)
+        padded[seq_len(rows), seq_len(cols)] <- cells
+        cells <- padded
     }
-    res <- as.data.frame(
-        matrix(
-            strings[-1:-2],
-            ncol = strtoi(strings[1]),
-            byrow = TRUE),
-        stringsAsFactors = FALSE)
+    res <- as.data.frame(cells, stringsAsFactors = FALSE)
     res <- .change_df_with_col_row_header(x = res, col_header = col_names, row_header = row_names, .name_repair = .name_repair)
     res <- .handle_col_types(res, col_types = col_types, verbose = verbose, na = na, trim_ws = trim_ws, guess_max = guess_max)
     if (strings_as_factors) {
@@ -423,7 +432,7 @@ readODS_progress <- function() {
 #' NULL, so that empty cells are treated as NA.
 #' @param skip the number of lines of the data file to skip before beginning to read data. If this parameter is larger than the total number of lines in the ods file, an empty data frame is returned.
 #' @param formula_as_formula logical, a switch to display formulas as formulas "SUM(A1:A3)" or as the resulting value "3"... or "8".. . Default is FALSE.
-#' @param range selection of rectangle using Excel-like cell range, such as \code{range = "D12:F15"} or \code{range = "R1C12:R6C15"}. Cell range processing is handled by the [cellranger::as.cell_limits()]. If sheet name is in the range, such as \code{range = "Sheet2!A2:B7"}, this sheet name is used instead of the provided `sheet`. If `sheet` is not the default value (1), a warning is given.
+#' @param range selection of rectangle using Excel-like cell range, such as \code{range = "D12:F15"} or \code{range = "R1C12:R6C15"}. A bounded range includes trailing blank columns and, unless \code{row_names = TRUE}, trailing blank rows. Cell range processing is handled by the [cellranger::as.cell_limits()]. If sheet name is in the range, such as \code{range = "Sheet2!A2:B7"}, this sheet name is used instead of the provided `sheet`. If `sheet` is not the default value (1), a warning is given.
 #' @param row_names logical, indicating whether the file contains the names of the rows as its first column. Default is FALSE.
 #' @param strings_as_factors logical, if character columns to be converted to factors. Default is FALSE.
 #' @param verbose logical, if messages should be displayed. Default is FALSE.
