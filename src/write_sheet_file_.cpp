@@ -5,6 +5,14 @@ void cell_out(const cpp11::r_string &value_type, const cpp11::r_string &value,
   const char *value_type_c = Rf_translateCharUTF8(value_type);
   const char *value_c = Rf_translateCharUTF8(value);
 
+  // Spreadsheet readers can misinterpret R's non-finite numeric literals.
+  // Keep just these cells as text, leaving finite values in the column numeric.
+  if (strcmp(value_type_c, "float") == 0 &&
+      (strcmp(value_c, "NaN") == 0 || strcmp(value_c, "Inf") == 0 ||
+       strcmp(value_c, "-Inf") == 0)) {
+    value_type_c = "string";
+  }
+
   // Pre-allocate string buffer to reduce allocations
   std::string cell_xml;
   cell_xml.reserve(256); // Reserve space for typical cell content

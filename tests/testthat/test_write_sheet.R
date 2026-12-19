@@ -49,3 +49,18 @@ test_that("padding TRUE, ncol > 1024", {
         expect_true(any(grepl("table:number-rows-repeated=\"1048575\"", content)))
     }, fileext = ".xml")
 })
+
+test_that("non-finite numbers are text without changing finite cells (#234)", {
+    withr::with_tempfile("path", {
+        x <- data.frame(value = c(0, NaN, Inf, -Inf, NA_real_, 1.5))
+        .write_sheet_(x, path)
+        cells <- grep("<table:table-cell", readLines(path, warn = FALSE), value = TRUE)
+
+        expect_match(cells[c(1, 6)], 'office:value-type="float"')
+        expect_match(cells[2:4], 'office:value-type="string"')
+        expect_false(any(grepl("office:value=", cells[2:4])))
+        expect_equal(sub(".*<text:p>(.*)</text:p>.*", "\\1", cells[2:4]),
+                     c("NaN", "Inf", "-Inf"))
+        expect_match(cells[5], "<table:table-cell/>")
+    }, fileext = ".xml")
+})
